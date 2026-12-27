@@ -68,7 +68,7 @@ test('nothing can pass or fail without evidence, and a failure cannot be relabel
 
 test('finds secrets and private settings without ever writing the values', (t) => {
   const key = `sk_live_${'a1B2'.repeat(6)}`;
-  const run = begin(t, { 'pay.js': `x\nconst k='${key}'`, '.env': 'A=1', '.env.example': 'A=', 'c.ts': 'NEXT_PUBLIC_STRIPE_SECRET' });
+  const run = begin(t, { 'pay.js': `x\nconst k='${key}'`, '.env': 'A=1', '.env.example': 'A=', 'c.ts': `NEXT_PUBLIC_${'STRIPE_SECRET'}` });
   assert.deepEqual(scanFiles(run.source).secrets, [{ file: 'pay.js', line: 2, kind: 'Stripe live key' }]);
   scan(run, run.detected);
   for (const id of ['source:secrets', 'source:env-files', 'source:public-secrets']) assert.equal(get(run, id).status, 'fail', id);
