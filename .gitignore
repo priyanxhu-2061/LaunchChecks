@@ -1,0 +1,4 @@
+node_modules/
+launchchecks-output/
+launchchecks.config.json
+.env

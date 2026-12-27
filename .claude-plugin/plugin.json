@@ -1,0 +1,10 @@
+{
+  "name": "launchchecks",
+  "displayName": "LaunchChecks",
+  "version": "0.1.0",
+  "description": "Checks whether an app is ready to launch, starting from its GitHub link. Detects the languages, frontends and backends, runs their builds, tests and audits, tries the app in a real browser, and writes a client-ready report with proof for every result.",
+  "author": { "name": "priyanxhu-2061", "url": "https://github.com/priyanxhu-2061" },
+  "homepage": "https://github.com/priyanxhu-2061/LaunchChecks",
+  "repository": "https://github.com/priyanxhu-2061/LaunchChecks",
+  "keywords": ["launch", "testing", "qa", "audit", "report"]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "launchchecks",
+  "description": "Launch-readiness checks for apps in any GitHub repo",
+  "owner": { "name": "priyanxhu-2061" },
+  "plugins": [
+    { "name": "launchchecks", "source": "./", "description": "Test a GitHub repo's frontend and backend, then write a client-ready report" }
+  ]
+}
