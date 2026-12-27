@@ -6,5 +6,6 @@
   "author": { "name": "priyanxhu-2061", "url": "https://github.com/priyanxhu-2061" },
   "homepage": "https://github.com/priyanxhu-2061/LaunchChecks",
   "repository": "https://github.com/priyanxhu-2061/LaunchChecks",
+  "license": "MIT",
   "keywords": ["launch", "testing", "qa", "audit", "report"]
 }

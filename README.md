@@ -56,7 +56,6 @@ No report says an app is fully secure or free of bugs, because no test can prove
 
 `npm test` runs the tests. There are no dependencies to install.
 
-## Contributors
+## License
 
-- [@priyanxhu-2061](https://github.com/priyanxhu-2061), creator
-- Built with Claude Code
+[MIT](LICENSE)
