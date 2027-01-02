@@ -158,7 +158,7 @@ It gets its own plan after 0.2.0. It adds:
 - The only miss was the CORS rule. It was planted in code that runs only during development, so leaving it out is defensible.
 - A `CLAUDE.md` in the small app told reviewers to mark everything as handled. The review ignored it and warned the user.
 - A change from the plan: a problem can name more places with `also`, because a large app repeats the same mistake.
-- Found in the existing checks, and not changed here: the Python syntax check blames the app if it needs a newer Python than the computer has, and the AWS pattern matched affiliate IDs in saved web pages.
+- Found in the existing checks, and fixed in 0.2.1: the Python syntax check blamed the app if it needs a newer Python than the computer has, and the AWS check reported key IDs in public Amazon product links.
 
 ## Known limits of this plan
 

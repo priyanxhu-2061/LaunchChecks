@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { detect } from '../lib/detect.mjs';
 import { addCheck, judge, loadRun, parseTarget, recordManual, runCommand, runSteps, save, startRun, writeEvidence } from '../lib/run.mjs';
 import { scan, scanFiles } from '../lib/scan.mjs';
+import { redact } from '../lib/secrets.mjs';
 import { assertAllowed, probe, request } from '../lib/browser.mjs';
 import { compare, guaranteeText, html, markdown, verdict, writeReport } from '../lib/report.mjs';
 
@@ -75,6 +76,33 @@ test('finds secrets and private settings without ever writing the values', (t) =
   assert.match(get(run, 'source:env-files').note, /: \.env$/);
   writeEvidence(run, 'x', key); writeReport(run);
   for (const f of fs.readdirSync(run.dir, { recursive: true })) { const p = path.join(run.dir, f); if (fs.statSync(p).isFile()) assert.ok(!fs.readFileSync(p, 'utf8').includes(key), f); }
+});
+
+test('key IDs in public Amazon product links are not secrets, but the same key elsewhere is', (t) => {
+  const key = `AKIA${'ABCD1234'.repeat(2)}`;
+  const run = begin(t, { 'page.html': `<a href="https://amazon.com/dp/B1?psc=1&amp;SubscriptionId=${key}&amp;tag=x">`, 'aws.py': `KEY = "${key}"\nurl = "https://x.test/?SubscriptionId=" + "${key}"\n` });
+  assert.deepEqual(scanFiles(run.source).secrets.map((s) => [s.file, s.line]), [['aws.py', 1], ['aws.py', 2]]);
+  assert.ok(!redact(`SubscriptionId=${key}`).includes(key), 'reports still hide it');
+});
+
+test('newer Python syntax is not blamed on the app, but real mistakes are', (t) => {
+  const broken = 'def f(:\n';
+  const check = (files) => { const run = begin(t, files); scan(run, run.detected); const c = get(run, 'syntax:python'); return { ...c, proof: fs.readFileSync(path.join(run.dir, c.evidence[0]), 'utf8') }; };
+  for (const [name, text] of [
+    ['pyproject.toml', '[project]\nrequires-python = ">=3.99,<4"\n'], ['pyproject.toml', '[tool.poetry.dependencies]\npython = "^3.99"\n'],
+    ['setup.py', 'setup(python_requires=">=3.99")\n'], ['setup.cfg', '[options]\npython_requires = >=3.99\n'], ['.python-version', '3.99.1\n'], ['runtime.txt', 'python-3.99.1\n'], ['Pipfile', '[requires]\npython_version = "3.99"\n'],
+  ]) {
+    const c = check({ [name]: text, 'src/a.py': broken });
+    assert.deepEqual([c.status, c.severity], ['unchecked', undefined], name);
+    assert.match(c.note, /needs Python 3\.99.*this computer has 3\.\d+/, name);
+    assert.match(c.proof, /src\/a\.py/, name);
+  }
+  for (const files of [{}, { 'pyproject.toml': '[project]\nrequires-python = ">=3.8,<3.99"\n' }, { '.python-version': 'pypy\n' }]) assert.equal(check({ ...files, 'a.py': broken }).status, 'fail', JSON.stringify(files));
+  // Each file follows the version of its own folder, so one new project does not hide a mistake in another.
+  const mixed = check({ 'new/.python-version': '3.99', 'new/a.py': broken, 'old/b.py': broken });
+  assert.equal(mixed.status, 'fail');
+  assert.match(mixed.proof, /old\/b\.py/);
+  assert.equal(check({ '.python-version': '3.99', 'a.py': 'x = 1\n' }).status, 'pass');
 });
 
 test('syntax checks report broken files without running them', (t) => {
