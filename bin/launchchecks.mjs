@@ -59,7 +59,7 @@ async function main() {
     save(run);
     scan(run, run.detected);
     const d = run.detected;
-    console.log(JSON.stringify({ run: run.dir, source: run.source, commit: run.commit, languages: d.languages, truncated: d.truncated, docker: d.docker,
+    console.log(JSON.stringify({ run: run.dir, source: run.source, commit: run.commit, languages: d.languages, codeFiles: d.languages.reduce((n, l) => n + l.files, 0), truncated: d.truncated, docker: d.docker,
       projects: d.projects.map((p) => ({ dir: p.dir || '.', ecosystem: p.ecosystem, role: p.role, frameworks: p.frameworks, start: p.start, commands: p.steps.map((s) => s.cmd) })) }, null, 2));
     return console.log(run.checks.map(line).join('\n'));
   }

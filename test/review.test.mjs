@@ -155,3 +155,24 @@ test('review text cannot add HTML to the report', (t) => {
   addReview(run, [problem({ file: 'a<b>.js', line: 1, reason: evil, fix: evil }), problem({ id: 'cors', file: undefined, line: undefined, searched: evil })]);
   for (const r of text(run)) assert.ok(!/<script>|<img src=x/.test(r.replace(/`[^`\n]*`/g, '')));
 });
+
+test('each review agent has its own group and can only read', () => {
+  const rules = new Set();
+  for (const g of Object.keys(GROUPS)) {
+    const [, front, body] = fs.readFileSync(path.join(ROOT, `agents/review-${g}.md`), 'utf8').split('---\n');
+    assert.match(front, new RegExp(`^name: review-${g}$`, 'm'));
+    assert.match(front, /^tools: Read, Grep, Glob$/m);
+    rules.add(body.slice(body.indexOf('## Rules')));
+  }
+  assert.equal(rules.size, 1, 'the rules must be the same for every agent');
+  assert.equal(fs.readdirSync(path.join(ROOT, 'agents')).length, 4);
+});
+
+test('both skills use the same review steps, and start says how large the project is', (t) => {
+  for (const s of ['check', 'review', 'retest']) assert.ok(fs.readFileSync(path.join(ROOT, `skills/${s}/SKILL.md`), 'utf8').includes('references/code-review.md'), s);
+  const steps = fs.readFileSync(path.join(ROOT, 'skills/check/references/code-review.md'), 'utf8');
+  for (const g of Object.keys(GROUPS)) assert.ok(steps.includes(`launchchecks:review-${g}`));
+  const run = begin(t);
+  const r = spawnSync('node', [CLI, 'start', run.source, '--out', tmp(t)], { encoding: 'utf8' });
+  assert.match(r.stdout, /"codeFiles": 1\b/);
+});
