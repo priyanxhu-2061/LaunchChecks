@@ -8,7 +8,7 @@ import { scan } from '../lib/scan.mjs';
 import { addReview } from '../lib/review.mjs';
 import { GROUPS, TOPICS } from '../lib/topics.mjs';
 import { probe, request } from '../lib/browser.mjs';
-import { compare, verdict, writeReport } from '../lib/report.mjs';
+import { compare, compareReview, verdict, writeReport } from '../lib/report.mjs';
 
 const HELP = `LaunchChecks
 
@@ -98,6 +98,7 @@ async function main() {
     if (baseline && baseline.target !== run.target) throw new UserError(`The earlier check is for ${baseline.target}, not ${run.target}.`);
     console.log(`${verdict(run).text}\n${writeReport(run, { config, baseline }).join('\n')}`);
     if (baseline) console.log(Object.entries(compare(baseline, run)).map(([k, x]) => `${k}: ${x.length}`).join(', '));
+    if (baseline?.review) console.log(`code review: ${Object.entries(compareReview(baseline, run)).map(([k, x]) => `${k}: ${x.length}`).join(', ')}`);
   } else console.log(`${verdict(run).text}\n${[...run.checks.map(line), ...(run.review || []).map(reviewLine)].join('\n')}`);
 }
 

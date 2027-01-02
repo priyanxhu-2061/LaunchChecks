@@ -6,7 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { GROUPS, TOPICS } from '../lib/topics.mjs';
 import { addReview } from '../lib/review.mjs';
-import { loadRun, startRun, UserError } from '../lib/run.mjs';
+import { addCheck, loadRun, startRun, UserError, writeEvidence } from '../lib/run.mjs';
+import { compareReview, html, markdown, verdict, writeReport } from '../lib/report.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CLI = path.join(ROOT, 'bin/launchchecks.mjs');
@@ -89,4 +90,68 @@ test('the command line lists topics and stores answers from several files', (t) 
   const bad = lc('review', '--run', run.dir, '--file', file('3.json', '{nope'));
   assert.ok(bad.status === 1 && /not valid JSON/.test(bad.stderr));
   assert.match(lc('show', '--run', run.dir).stdout, /problem\s+timeouts/);
+});
+
+const pass = (run, id) => addCheck(run, { id, title: id, area: 'Backend', status: 'pass', evidence: [writeEvidence(run, id, 'proof')] });
+const text = (run, opts) => [html(run, opts), markdown(run, opts)];
+
+test('the report shows the review apart from the checks, with the worst problems first', (t) => {
+  const run = begin(t);
+  pass(run, 'a');
+  const before = text(run);
+  for (const r of before) assert.ok(!/code review/i.test(r));
+  addReview(run, [
+    problem({ id: 'structured-logging', severity: 'low' }), problem({ id: 'role-checks', severity: 'high' }), problem(),
+    { id: 'cors', status: 'handled', reason: 'One origin', file: 'api/main.py', line: 1 }, { id: 'csrf', status: 'not-needed', reason: 'No cookies' },
+  ]);
+  for (const r of text(run)) {
+    const part = r.slice(r.indexOf('Code review'));
+    assert.ok(part.includes('These answers come from reading the code, not from running it.'));
+    const at = ['Role checks on the server', 'Time limits on calls', 'Useful logs', 'CORS rules', 'CSRF protection'].map((x) => part.indexOf(x));
+    assert.ok(at.every((x) => x > 0) && at.every((x, i) => !i || x > at[i - 1]), String(at));
+    assert.ok(part.includes('api/main.py:2') && part.includes('return 1') && part.includes('Add one'));
+  }
+  for (const r of text(run, { config: { business: 'B', guarantee: true } })) assert.ok(/refund.*does not cover the code review/.test(r));
+  for (const r of text(run)) assert.ok(!/does not cover the code review/.test(r));
+});
+
+test('only a serious review problem changes the verdict, and a review never counts as a passed check', (t) => {
+  const run = begin(t);
+  pass(run, 'a');
+  const badge = () => writeReport(run).some((f) => f.endsWith('badge.svg'));
+  const clean = verdict(run);
+  addReview(run, [problem({ severity: 'low' }), { id: 'cors', status: 'handled', reason: 'x', file: 'api/main.py', line: 1 }]);
+  assert.deepEqual(verdict(run), clean);
+  assert.equal(badge(), true);
+  addReview(run, [problem({ severity: 'high' })]);
+  assert.deepEqual([verdict(run).state, verdict(run).pass], ['fail', 1]);
+  assert.equal(verdict(run).text, 'Not ready yet: 1 serious problem in the code review');
+  assert.equal(badge(), false);
+  addCheck(run, { id: 'b', title: 'b', status: 'fail', evidence: [writeEvidence(run, 'b', 'x')] });
+  assert.equal(verdict(run).text, 'Not ready yet: 1 check failed, 1 serious problem in the code review');
+});
+
+test('a run that only read files gets no badge', (t) => {
+  const run = begin(t);
+  addCheck(run, { id: 'source:x', title: 'x', area: 'Source code', status: 'pass', evidence: [writeEvidence(run, 'x', 'x')] });
+  assert.ok(!writeReport(run).some((f) => f.endsWith('badge.svg')));
+});
+
+test('a later review says "no longer seen", never "fixed"', (t) => {
+  const old = begin(t), now = begin(t), here = { reason: 'x', file: 'api/main.py', line: 1 };
+  addReview(old, [problem(), problem({ id: 'cors' }), problem({ id: 'csrf' }), { id: 'retries', status: 'handled', ...here }]);
+  addReview(now, [{ id: 'timeouts', status: 'handled', ...here }, problem({ id: 'cors' }), problem({ id: 'retries' })]);
+  const c = compareReview(old, now);
+  assert.deepEqual(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.map((r) => r.id)])), { gone: ['timeouts'], still: ['cors'], unclear: ['csrf'], added: ['retries'] });
+  for (const r of text(now, { baseline: old })) assert.ok(/No longer seen/.test(r) && !/Fixed[^<]*Time limits/.test(r));
+  const none = begin(t);
+  assert.deepEqual(compareReview(none, now), { gone: [], still: [], unclear: [], added: [] });
+  assert.equal(compareReview(old, none).unclear.length, 3);
+});
+
+test('review text cannot add HTML to the report', (t) => {
+  const evil = '<img src=x onerror=alert(1)><script>';
+  const run = begin(t, { 'a<b>.js': `${evil}\n` });
+  addReview(run, [problem({ file: 'a<b>.js', line: 1, reason: evil, fix: evil }), problem({ id: 'cors', file: undefined, line: undefined, searched: evil })]);
+  for (const r of text(run)) assert.ok(!/<script>|<img src=x/.test(r.replace(/`[^`\n]*`/g, '')));
 });
