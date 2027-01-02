@@ -5,6 +5,8 @@ import { parseArgs } from 'node:util';
 import { detect } from '../lib/detect.mjs';
 import { loadRun, recordManual, runSteps, save, startRun, UserError } from '../lib/run.mjs';
 import { scan } from '../lib/scan.mjs';
+import { addReview } from '../lib/review.mjs';
+import { GROUPS, TOPICS } from '../lib/topics.mjs';
 import { probe, request } from '../lib/browser.mjs';
 import { compare, verdict, writeReport } from '../lib/report.mjs';
 
@@ -21,6 +23,9 @@ const HELP = `LaunchChecks
   record --run DIR --id ID --title TEXT --status pass|fail|unchecked [--evidence FILE] [--note T] [--steps T]
          [--fix T] [--area A] [--severity high|medium|low]
                                                 add a check done another way, with its proof
+  topics [--group data|access|failure|upkeep]   list what a code review looks at
+  review --run DIR --file ANSWERS.json [--file MORE.json]
+                                                store the answers of a code review, after checking every file and line
   report --run DIR [--baseline DIR] [--config FILE]
                                                 write report.html and report.md
   show --run DIR                                print the results so far
@@ -29,11 +34,12 @@ probe and request only accept addresses on this computer unless you add --i-have
 
 const S = { type: 'string' }, B = { type: 'boolean' }, M = { type: 'string', multiple: true };
 const options = { out: S, run: S, only: S, timeout: S, 'allow-code': B, url: S, start: S, cwd: S, port: S, pages: S, 'max-pages': S, id: S, title: S, method: S, header: M, body: S, 'body-file': S,
-  'expect-status': S, 'expect-text': S, 'reject-text': S, area: S, severity: S, status: S, evidence: M, note: S, steps: S, fix: S, baseline: S, config: S, 'i-have-permission': B, help: B };
+  'expect-status': S, 'expect-text': S, 'reject-text': S, area: S, severity: S, status: S, evidence: M, note: S, steps: S, fix: S, baseline: S, config: S, group: S, file: M, 'i-have-permission': B, help: B };
 
 const need = (v, ...names) => { for (const n of names) if (!v[n]) throw new UserError(`Missing --${n}`); };
 const number = (v, name, fallback) => { if (v === undefined) return fallback; const n = Number(v); if (!(n > 0)) throw new UserError(`--${name} must be a number above 0`); return n; };
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+const reviewLine = (r) => `${r.status.padEnd(11)} ${r.id}${r.severity ? ` (${r.severity})` : ''}${r.file ? ` ${r.file}:${r.line}` : ''}: ${r.reason}`;
 const line = (c) => `${c.status.padEnd(9)} ${c.id}: ${c.title}${c.note ? ` (${c.note})` : ''}`;
 
 async function main() {
@@ -42,6 +48,10 @@ async function main() {
   const { values: v, positionals: [cmd, target] } = parsed;
   if (!cmd || v.help) return console.log(HELP);
   if (v.severity && !['high', 'medium', 'low'].includes(v.severity)) throw new UserError('--severity must be high, medium or low');
+  if (cmd === 'topics') {
+    if (v.group && !GROUPS[v.group]) throw new UserError(`--group must be one of: ${Object.keys(GROUPS).join(', ')}`);
+    return console.log(TOPICS.filter((t) => !v.group || t.group === v.group).map((t) => `${t.id}: ${t.title}. ${t.look}`).join('\n'));
+  }
   if (cmd === 'start') {
     if (!target) throw new UserError('Give a GitHub repo link or a folder.');
     const run = startRun(target, { out: v.out });
@@ -53,7 +63,7 @@ async function main() {
       projects: d.projects.map((p) => ({ dir: p.dir || '.', ecosystem: p.ecosystem, role: p.role, frameworks: p.frameworks, start: p.start, commands: p.steps.map((s) => s.cmd) })) }, null, 2));
     return console.log(run.checks.map(line).join('\n'));
   }
-  if (!['run', 'probe', 'request', 'record', 'report', 'show'].includes(cmd)) throw new UserError(`Unknown command: ${cmd}\n\n${HELP}`);
+  if (!['run', 'probe', 'request', 'record', 'review', 'report', 'show'].includes(cmd)) throw new UserError(`Unknown command: ${cmd}\n\n${HELP}`);
   need(v, 'run');
   const run = loadRun(v.run);
   if (cmd === 'run') {
@@ -70,6 +80,15 @@ async function main() {
   } else if (cmd === 'record') {
     need(v, 'id', 'title', 'status');
     console.log(line(recordManual(run, clean({ id: v.id, title: v.title, status: v.status, evidence: v.evidence, note: v.note, steps: v.steps, fix: v.fix, area: v.area, severity: v.severity }))));
+  } else if (cmd === 'review') {
+    need(v, 'file');
+    const answers = v.file.flatMap((f) => {
+      if (!fs.existsSync(f)) throw new UserError(`File not found: ${f}`);
+      try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { throw new UserError(`${f} is not valid JSON`); }
+    });
+    const review = addReview(run, answers), count = (s) => review.filter((r) => r.status === s).length;
+    console.log(review.map(reviewLine).join('\n'));
+    console.log(`\n${count('problem')} problem${count('problem') === 1 ? '' : 's'}, ${count('handled')} handled, ${count('not-needed')} not needed, ${count('cannot-tell')} could not tell`);
   } else if (cmd === 'report') {
     const file = v.config || 'launchchecks.config.json';
     if (v.config && !fs.existsSync(file)) throw new UserError(`Settings file not found: ${file}`);
@@ -79,7 +98,7 @@ async function main() {
     if (baseline && baseline.target !== run.target) throw new UserError(`The earlier check is for ${baseline.target}, not ${run.target}.`);
     console.log(`${verdict(run).text}\n${writeReport(run, { config, baseline }).join('\n')}`);
     if (baseline) console.log(Object.entries(compare(baseline, run)).map(([k, x]) => `${k}: ${x.length}`).join(', '));
-  } else console.log(`${verdict(run).text}\n${run.checks.map(line).join('\n')}`);
+  } else console.log(`${verdict(run).text}\n${[...run.checks.map(line), ...(run.review || []).map(reviewLine)].join('\n')}`);
 }
 
 main().catch((e) => { console.error(e instanceof UserError ? e.message : e); process.exitCode = 1; });
