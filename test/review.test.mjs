@@ -176,3 +176,11 @@ test('both skills use the same review steps, and start says how large the projec
   const r = spawnSync('node', [CLI, 'start', run.source, '--out', tmp(t)], { encoding: 'utf8' });
   assert.match(r.stdout, /"codeFiles": 1\b/);
 });
+
+test('a problem can name more places, and each one is checked', (t) => {
+  const run = begin(t);
+  addReview(run, [problem({ also: ['api/main.py:5', `${path.join(run.source, 'api/main.py')}:1-2`] })]);
+  assert.deepEqual(get(run, 'timeouts').also, ['api/main.py:5', 'api/main.py:1-2']);
+  for (const r of text(run)) assert.ok(r.includes('api/main.py:5'));
+  for (const also of [['api/main.py:99'], ['../x:1'], ['api/main.py'], 'api/main.py:1', [5]]) assert.throws(() => addReview(run, [problem({ also })]), /timeouts/, JSON.stringify(also));
+});

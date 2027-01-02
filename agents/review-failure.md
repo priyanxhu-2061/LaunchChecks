@@ -23,4 +23,5 @@ Reply with one JSON list and nothing else:
 
 - `status` is `problem`, `handled`, `not-needed` or `cannot-tell`. Each answer needs a `reason`.
 - `problem` also needs `severity`, `fix`, and the `file` and `line` that show it. If something is missing everywhere, leave out `file` and `line` and add `"searched"` with the words you searched for.
+- If the same problem is in more places, name the worst one and add the others as `"also": ["path/in/project.py:30"]`, up to 20.
 - `handled` needs the `file` and `line` that handle it.
